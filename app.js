@@ -207,6 +207,9 @@
       ${secao('Gastos do dia', r.diarios, lista(r.itens.diarios, itemLanc))}
       ${secao('Receitas', r.receitas, lista(r.itens.receitas, itemReceita))}
       ${!vazioTotal && !r.itens.fixos.length && !r.itens.diarios.length && !r.itens.receitas.length ? '<p class="vazio">Nenhum lançamento neste mês.</p>' : ''}
+      ${r.itens.pausados.length
+        ? `<section class="secao pausadas"><h2>Pausadas<span>fora das contas</span></h2>${lista(r.itens.pausados, itemReceita)}</section>`
+        : ''}
     `;
   }
 
@@ -220,7 +223,7 @@
       const r = C.resumoMes(dados, m);
       const apertado = r.disponivel >= 0 && r.receitas > 0 && r.disponivel < r.receitas * 0.1;
       const classe = r.disponivel < 0 ? 'no-vermelho' : apertado ? 'apertado' : '';
-      const ultimas = dados.series.filter((s) => s.tipo === 'gasto' && s.modo === 'parcelado' && C.ultimoMes(s) === m && C.ocorrencia(s, m));
+      const ultimas = dados.series.filter((s) => s.tipo === 'gasto' && s.modo === 'parcelado' && !s.pausado && C.ultimoMes(s) === m && C.ocorrencia(s, m));
       const nota = ultimas.length
         ? `<div class="nota">Última parcela: ${ultimas.map((s) => esc(s.descricao)).join(', ')}</div>`
         : '';
@@ -437,7 +440,9 @@
       <p class="resumo-form" id="f-resumo"></p>
       <p class="erro-form" id="f-erro" hidden></p>
       ${sugestoesDescricao()}
-      ${editando ? '<button type="button" class="btn perigo btn-excluir" data-acao="excluir-form">Excluir lançamento</button>' : ''}
+      ${editando ? `<div class="pilha btn-excluir">
+        ${lancamento.tipo === 'gasto' ? botaoPausar(lancamento) : ''}
+        <button type="button" class="btn perigo" data-acao="excluir-form">Excluir lançamento</button></div>` : ''}
     `);
     ligarCampos();
     aplicarTipo();
@@ -457,10 +462,11 @@
       s.modo === 'parcelado'
         ? `Parcela ${oc.parcela} de ${s.parcelas} · ${mesCurto(mes)}<br>de ${mesCurto(s.inicio)} a ${mesCurto(fim)}`
         : `${s.tipo === 'receita' ? 'Receita mensal' : 'Fixo mensal'} · ${mesCurto(mes)}<br>desde ${mesCurto(s.inicio)}${fim ? ` até ${mesCurto(fim)}` : ''}`;
+    const infoPausa = s.pausado ? '<br><span class="etiqueta">pausada</span>' : '';
 
     abrirFolha(`
       ${cabecalhoFolha('Editar')}
-      <p class="info-serie">${info}</p>
+      <p class="info-serie">${info}${infoPausa}</p>
       ${htmlCampoValor(oc.valor, s.modo === 'parcelado' ? 'Valor da parcela' : 'Valor neste mês')}
       <div class="grupo-campos">
         <label class="campo"><span>Descrição</span><input id="f-desc" type="text" autocomplete="off" maxlength="60" value="${esc(s.descricao)}"></label>
@@ -468,9 +474,31 @@
       </div>
       <p class="resumo-form">Ao mudar o valor, você escolhe se vale só para este mês ou para este e os seguintes.</p>
       <p class="erro-form" id="f-erro" hidden></p>
-      <button type="button" class="btn perigo btn-excluir" data-acao="excluir-form">Excluir…</button>
+      <div class="pilha btn-excluir">
+        ${s.tipo === 'gasto' ? botaoPausar(s) : ''}
+        <button type="button" class="btn perigo" data-acao="excluir-form">Excluir…</button>
+      </div>
     `);
     ligarCampos();
+  }
+
+  const botaoPausar = (item) =>
+    `<button type="button" class="btn" data-acao="pausar-form">${item.pausado ? 'Retomar despesa' : 'Pausar despesa'}</button>`;
+
+  /** Pausa ou retoma a despesa aberta na folha (descarta edições não salvas). */
+  function alternarPausa() {
+    if (!form) return;
+    const item =
+      form.modo === 'ocorrencia'
+        ? dados.series.find((x) => x.id === form.serieId)
+        : dados.lancamentos.find((x) => x.id === form.id);
+    if (!item) return fecharFolha();
+    if (item.pausado) delete item.pausado;
+    else item.pausado = true;
+    salvar();
+    fecharFolha();
+    render();
+    toast(item.pausado ? 'Despesa pausada' : 'Despesa retomada');
   }
 
   function ligarCampos() {
@@ -845,6 +873,7 @@
     'fechar-folha': () => fecharFolha(),
     'salvar-form': () => salvarFormulario(),
     'excluir-form': () => excluirFormulario(),
+    'pausar-form': () => alternarPausa(),
     'fechar-dica-instalar': () => { ls.set(CHAVE_DICA_INSTALAR, '1'); render(); },
     'ir-ajustes': () => { aba = 'ajustes'; render(); window.scrollTo(0, 0); },
     'compartilhar': () => compartilhar(),

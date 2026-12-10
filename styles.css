@@ -393,6 +393,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .btn-excluir { margin-top: 24px; }
 
+.pausadas .item { opacity: 0.55; }
+
 textarea.colar {
   width: 100%; min-height: 220px;
   margin-top: 8px; padding: 12px;

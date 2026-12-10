@@ -1,5 +1,5 @@
 /* Service worker: deixa o app funcionando offline. Ao publicar uma nova versão, aumente o número em CACHE. */
-const CACHE = 'financas-v1';
+const CACHE = 'financas-v2';
 const ARQUIVOS = [
   './',
   './index.html',

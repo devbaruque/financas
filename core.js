@@ -208,22 +208,26 @@
     const fixos = [];
     const receitas = [];
     const diarios = [];
+    const pausados = []; // despesas pausadas: aparecem à parte e não entram nos totais
 
     for (const s of dados.series) {
       const oc = ocorrencia(s, m);
       if (!oc) continue;
       const item = { origem: 'serie', serie: s, mes: m, ...oc };
-      (s.tipo === 'receita' ? receitas : fixos).push(item);
+      if (s.pausado) pausados.push(item);
+      else (s.tipo === 'receita' ? receitas : fixos).push(item);
     }
     for (const l of dados.lancamentos) {
       if (mesDeData(l.data) !== m) continue;
       const item = { origem: 'lancamento', lancamento: l, valor: l.valor };
-      (l.tipo === 'receita' ? receitas : diarios).push(item);
+      if (l.pausado) pausados.push(item);
+      else (l.tipo === 'receita' ? receitas : diarios).push(item);
     }
 
     const porValor = (a, b) => b.valor - a.valor;
     fixos.sort(porValor);
     receitas.sort(porValor);
+    pausados.sort(porValor);
     diarios.sort((a, b) => {
       const da = a.lancamento.data;
       const db = b.lancamento.data;
@@ -242,7 +246,7 @@
       fixos: totalFixos,
       diarios: totalDiarios,
       disponivel: totalReceitas - totalFixos - totalDiarios,
-      itens: { receitas, fixos, diarios },
+      itens: { receitas, fixos, diarios, pausados },
     };
   }
 
@@ -300,6 +304,8 @@
       }
       l.descricao = String(l.descricao || '');
       l.categoria = l.categoria || null;
+      if (l.pausado === true && l.tipo === 'gasto') l.pausado = true;
+      else delete l.pausado;
     });
 
     d.series.forEach((s, i) => {
@@ -323,6 +329,8 @@
       }
       s.fim = s.fim && RE_MES.test(s.fim) ? s.fim : null;
       if (s.modo !== 'parcelado') s.parcelas = null;
+      if (s.pausado === true && s.tipo === 'gasto') s.pausado = true;
+      else delete s.pausado;
     });
 
     if (!Array.isArray(d.categorias) || d.categorias.length === 0) {
